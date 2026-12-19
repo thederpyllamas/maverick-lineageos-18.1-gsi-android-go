@@ -90,20 +90,97 @@ The script also writes a small privapp-permissions stub for microG (`com.google.
 
 After flashing, install microG and confirm in microG Self-Check that **system grants signature spoofing permission**.
 
-## Build locally (Ubuntu)
+## Build dependencies (major distros)
 
-Requirements: LineageOS 18.1 build deps, `git`, `git-lfs`, `repo`, Python 3, ~200GB+ free disk, RAM/swap, and time.
+> You need a 64-bit Linux system, lots of disk (**~200-300 GB** recommended for sources + build), RAM (16 GB+ recommended; 32 GB is comfortable), and a fast connection for `repo sync`.
 
+### Arch Linux / Manjaro
 ```bash
-git clone https://github.com/thederpyllamas/maverick-lineageos-18.1-gsi-android-go.git
-cd maverick-lineageos-18.1-gsi-android-go
-./build_maverick_gsi_los181_go.sh
+sudo pacman -Syu --needed \
+  base-devel git git-lfs repo python python-setuptools python-virtualenv \
+  gnupg flex bison gperf zip curl unzip lzop rsync \
+  ncurses ncurses5-compat-libs lib32-ncurses lib32-ncurses5-compat-libs \
+  zlib lib32-zlib libffi libxml2 libxslt \
+  openssl libelf lz4 squashfs-tools pngcrush schedtool \
+  imagemagick sdl wxwidgets-gtk3 inetutils perl-switch \
+  android-tools android-udev ccache
 ```
 
-Useful options:
+Notes (Arch):
+- `ncurses5-compat-libs` and `lib32-ncurses5-compat-libs` are AUR packages on some setups; install with an AUR helper if needed (e.g. `yay -S ncurses5-compat-libs lib32-ncurses5-compat-libs`).
+- Enable the **[multilib]** repo in `/etc/pacman.conf` (required for `lib32-*` packages), then `sudo pacman -Syu`.
+- `repo` is available in Arch repos/community; if missing, install it from AUR or download the Google `repo` launcher manually.
+- Use a recent Python 3 (Arch default is fine). Make sure `python` points to Python 3.
 
+### Ubuntu / Debian (22.04+ recommended)
 ```bash
-# only init + sync sources
+sudo apt-get update
+sudo apt-get install -y \
+  bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+  git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
+  lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev \
+  libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync \
+  schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3 unzip xz-utils repo
+```
+
+### Fedora
+```bash
+sudo dnf install -y \
+  @development-tools \
+  android-tools automake bison bzip2 bzip2-libs ccache curl dpkg-dev \
+  flex gawk gcc gcc-c++ git git-lfs glibc-devel glibc-devel.i686 gnupg gperf \
+  ImageMagick libstdc++-static libxml2-devel lz4-libs lzop make maven \
+  ncurses ncurses-compat-libs ncurses-devel ncurses-devel.i686 \
+  openssl-devel patch pngcrush python3 python3-mako python3-networkx \
+  python3-pip python3-pyelftools rsync schedtool SDL squashfs-tools \
+  syslinux-devel zip zlib-devel zlib-devel.i686
+```
+(You may also need the Google `repo` launcher: `curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo && chmod a+x ~/bin/repo`.)
+
+### openSUSE (Tumbleweed/Leap)
+```bash
+sudo zypper install -y \
+  bc bison curl ccache flex gcc-c++ gcc-c++-32bit git git-lfs gperf \
+  ImageMagick libncurses5 libncurses6 libxml2-tools lz4 lzop make patch \
+  python3 python3-Mako python3-networkx rsync schedtool squashfs zip \
+  zlib-devel zlib-devel-32bit libopenssl-devel
+```
+
+## Build instructions (local)
+
+1. **Install dependencies** for your distro (see above).
+2. **Configure git (required by repo):**
+   ```bash
+   git config --global user.name "Your Name"
+   git config --global user.email "you@example.com"
+   git lfs install
+   ```
+3. **Clone this repo:**
+   ```bash
+   git clone https://github.com/thederpyllamas/maverick-lineageos-18.1-gsi-android-go.git
+   cd maverick-lineageos-18.1-gsi-android-go
+   ```
+4. **Run the build script:**
+   ```bash
+   ./build_maverick_gsi_los181_go.sh
+   ```
+   The script will:
+   - `repo init` LineageOS 18.1
+   - clone AndyCGYan `lineage_build_unified` / `lineage_patches_unified` (lineage-18.1)
+   - `repo sync` the full source (large download)
+   - apply patches + inject Android Go low-RAM config
+   - build **regular** and **vndklite** passes for `a64_bvN` and `a64_bvS`
+   - copy images to the output dir
+
+5. **Outputs** (default): `~/build-output/maverick-los181-go/`
+   - `lineage-18.1-<date>-UNOFFICIAL-a64_bvN-maverick-go.img`
+   - `lineage-18.1-<date>-UNOFFICIAL-a64_bvS-maverick-go.img`
+   - `lineage-18.1-<date>-UNOFFICIAL-a64_bvN-maverick-go-vndklite.img`
+   - `lineage-18.1-<date>-UNOFFICIAL-a64_bvS-maverick-go-vndklite.img`
+
+### Useful script options
+```bash
+# only init + sync sources (no build)
 ./build_maverick_gsi_los181_go.sh --sync-only
 
 # reuse an existing synced tree
@@ -118,12 +195,6 @@ BUILD_ARM64=1 ./build_maverick_gsi_los181_go.sh
 # include AndyCGYan personal patches (off by default; can change UX/branding)
 APPLY_PERSONAL_PATCHES=1 ./build_maverick_gsi_los181_go.sh
 ```
-
-## GitHub Actions
-
-A manual workflow is included: `.github/workflows/build-gsi.yml` (`workflow_dispatch`).
-
-It installs build deps, runs the script, and uploads produced `.img` files as artifacts. GSI builds are very large; GitHub-hosted runners may run out of disk/time depending on configuration. For reliable builds, use a self-hosted runner or a local machine.
 
 ## Flashing (maverick / MT8183 / A-only)
 
